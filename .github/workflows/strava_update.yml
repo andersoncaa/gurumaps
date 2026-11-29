@@ -38,7 +38,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add Run2026.geojson Bike2015-2021.geojson Bike2022-2025.geojson
+          git add Run2026-Jan-Jun.geojson Run2026-Jul-Dec.geojson Bike2015-2021.geojson Bike2022-2025.geojson
           # Only commit if there are changes
           if git diff --staged --quiet; then
             echo "No changes to commit."
