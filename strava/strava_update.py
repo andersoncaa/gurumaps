@@ -195,7 +195,7 @@ def activity_to_feature(activity, coords):
     dist_mi = dist_m / 1609.344
     display_name = f"{name}_{dist_mi:.2f} mi {activity_id} {date_str}"
 
-    activity_type = "running" if sport == "Run" else "cycling"
+    activity_type = "running" if sport in ("Run", "TrailRun") else "cycling"
 
     return {
         "type": "Feature",
@@ -267,7 +267,8 @@ def main():
         activity_id = str(activity["id"])
 
         # Map Strava sport type to our internal key
-        if sport == "Run":
+        # TrailRun is a separate sport_type in the API but we store it with Run
+        if sport in ("Run", "TrailRun"):
             sport_key = "Run"
         elif sport == "Ride":
             # Determine which bike file based on year
