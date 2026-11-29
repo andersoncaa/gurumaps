@@ -32,15 +32,25 @@ import requests
 # CONFIG
 # ---------------------------------------------------------------------------
 
+# Bike rides are split into two files to stay under GitHub's 25MB web upload limit.
+# Rides are routed to the correct file based on year.
 GEOJSON_FILES = {
-    "Run": "Run2026.geojson",
-    "Ride": "Bike2015-2025.geojson",
+    "Run":        "Run2026.geojson",
+    "Ride_early": "Bike2015-2021.geojson",   # 2015–2021
+    "Ride_late":  "Bike2022-2025.geojson",   # 2022–2025
 }
 
 # Only append runs from 2026 onward; bikes from 2015 onward
 YEAR_CUTOFFS = {
-    "Run": 2026,
-    "Ride": 2015,
+    "Run":        2026,
+    "Ride_early": 2015,
+    "Ride_late":  2022,
+}
+
+# Upper year boundary (inclusive) — rides above this go to the next file
+YEAR_MAX = {
+    "Ride_early": 2021,
+    "Ride_late":  9999,
 }
 
 STRAVA_TOKEN_URL = "https://www.strava.com/oauth/token"
@@ -245,7 +255,7 @@ def main():
     print(f"Total activities from Strava: {len(all_activities)}")
 
     # Process each activity
-    new_counts = {"Run": 0, "Ride": 0}
+    new_counts = {"Run": 0, "Ride_early": 0, "Ride_late": 0}
     skipped_no_gps = 0
     skipped_duplicate = 0
     skipped_wrong_year = 0
@@ -255,8 +265,21 @@ def main():
         sport = activity.get("sport_type", activity.get("type", ""))
         activity_id = str(activity["id"])
 
-        # Only process Run and Ride
-        if sport not in GEOJSON_FILES:
+        # Map Strava sport type to our internal key
+        if sport == "Run":
+            sport_key = "Run"
+        elif sport == "Ride":
+            # Determine which bike file based on year
+            start_date = activity.get("start_date_local", "")
+            try:
+                year = int(start_date[:4])
+            except Exception:
+                year = 0
+            if year <= 2021:
+                sport_key = "Ride_early"
+            else:
+                sport_key = "Ride_late"
+        else:
             skipped_other_type += 1
             continue
 
@@ -266,9 +289,11 @@ def main():
             year = int(start_date[:4])
         except Exception:
             year = 0
-        if year < YEAR_CUTOFFS[sport]:
+        if year < YEAR_CUTOFFS[sport_key]:
             skipped_wrong_year += 1
             continue
+
+        sport = sport_key  # use the mapped key from here on
 
         # Skip duplicates
         if activity_id in existing_ids[sport]:
@@ -299,16 +324,17 @@ def main():
         print("No new activities to add — files unchanged.")
     else:
         for sport_type, filename in GEOJSON_FILES.items():
-            if new_counts[sport_type] > 0:
+            if new_counts.get(sport_type, 0) > 0:
                 save_geojson(filename, geojson_data[sport_type])
 
     # Summary
     print(f"""
 Summary
 -------
-New runs added:   {new_counts['Run']}
-New rides added:  {new_counts['Ride']}
-Duplicates:       {skipped_duplicate}
+New runs added:        {new_counts['Run']}
+New rides (2015-2019): {new_counts['Ride_early']}
+New rides (2020-2025): {new_counts['Ride_late']}
+Duplicates:            {skipped_duplicate}
 No GPS:           {skipped_no_gps}
 Wrong year:       {skipped_wrong_year}
 Other types:      {skipped_other_type}
