@@ -4,8 +4,9 @@ strava_update.py
 ----------------
 Fetches new Strava activities via the Strava API and appends them to the
 GeoJSON overlay files used by Guru Maps:
-  - Run2026.geojson   (activity type: Run)
-  - Bike2015-2025.geojson  (activity type: Ride)
+  - Run2026.geojson        (activity type: Run, 2026+)
+  - Bike2015-2021.geojson  (activity type: Ride, 2015–2021)
+  - Bike2022-2025.geojson  (activity type: Ride, 2022–2025)
 
 Usage:
   python strava/strava_update.py
@@ -175,7 +176,7 @@ def fetch_gps_stream(access_token, activity_id):
 def activity_to_feature(activity, coords):
     """
     Convert a Strava activity dict + coordinate list into a GeoJSON Feature
-    matching the schema used in Run2026.geojson / Bike2015-2025.geojson.
+    matching the schema used in Run2026.geojson / Bike2015-2021.geojson / Bike2022-2025.geojson.
     """
     activity_id = str(activity["id"])
     name = activity.get("name", f"Activity {activity_id}")
@@ -317,28 +318,36 @@ def main():
         new_counts[sport] += 1
         print(f"    Added: {feature['properties']['name']}")
 
-    # Save updated files
+    # Save updated files — each file saved independently so one error doesn't block others
     print("\nSaving updated GeoJSON files...")
     total_new = sum(new_counts.values())
+    save_errors = []
     if total_new == 0:
         print("No new activities to add — files unchanged.")
     else:
         for sport_type, filename in GEOJSON_FILES.items():
             if new_counts.get(sport_type, 0) > 0:
-                save_geojson(filename, geojson_data[sport_type])
+                try:
+                    save_geojson(filename, geojson_data[sport_type])
+                except Exception as e:
+                    print(f"  ERROR saving {filename}: {e}")
+                    save_errors.append(filename)
 
     # Summary
     print(f"""
 Summary
 -------
 New runs added:        {new_counts['Run']}
-New rides (2015-2019): {new_counts['Ride_early']}
-New rides (2020-2025): {new_counts['Ride_late']}
+New rides (2015-2021): {new_counts['Ride_early']}
+New rides (2022-2025): {new_counts['Ride_late']}
 Duplicates:            {skipped_duplicate}
-No GPS:           {skipped_no_gps}
-Wrong year:       {skipped_wrong_year}
-Other types:      {skipped_other_type}
+No GPS:                {skipped_no_gps}
+Wrong year:            {skipped_wrong_year}
+Other types:           {skipped_other_type}
+Save errors:           {len(save_errors)} {('— ' + ', '.join(save_errors)) if save_errors else ''}
 """)
+    if save_errors:
+        sys.exit(1)  # signal failure to GitHub Actions if any file failed to save
 
 
 if __name__ == "__main__":
