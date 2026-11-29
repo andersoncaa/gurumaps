@@ -33,19 +33,27 @@ import requests
 # CONFIG
 # ---------------------------------------------------------------------------
 
-# Bike rides are split into two files to stay under GitHub's 25MB web upload limit.
-# Rides are routed to the correct file based on year.
+# All files are split to stay under GitHub's 25MB web upload limit.
+# Runs are split by half-year; rides are split by year range.
 GEOJSON_FILES = {
-    "Run":        "Run2026.geojson",
-    "Ride_early": "Bike2015-2021.geojson",   # 2015–2021
-    "Ride_late":  "Bike2022-2025.geojson",   # 2022–2025
+    "Run_early":  "Run2026-Jan-Jun.geojson",   # Jan–Jun 2026
+    "Run_late":   "Run2026-Jul-Dec.geojson",   # Jul–Dec 2026
+    "Ride_early": "Bike2015-2021.geojson",     # 2015–2021
+    "Ride_late":  "Bike2022-2025.geojson",     # 2022–2025
 }
 
 # Only append runs from 2026 onward; bikes from 2015 onward
 YEAR_CUTOFFS = {
-    "Run":        2026,
+    "Run_early":  2026,
+    "Run_late":   2026,
     "Ride_early": 2015,
     "Ride_late":  2022,
+}
+
+# Upper month boundary for runs (inclusive); upper year for rides
+MONTH_MAX = {
+    "Run_early":  6,    # Jan–Jun
+    "Run_late":   12,   # Jul–Dec
 }
 
 # Upper year boundary (inclusive) — rides above this go to the next file
@@ -256,7 +264,7 @@ def main():
     print(f"Total activities from Strava: {len(all_activities)}")
 
     # Process each activity
-    new_counts = {"Run": 0, "Ride_early": 0, "Ride_late": 0}
+    new_counts = {"Run_early": 0, "Run_late": 0, "Ride_early": 0, "Ride_late": 0}
     skipped_no_gps = 0
     skipped_duplicate = 0
     skipped_wrong_year = 0
@@ -265,28 +273,29 @@ def main():
     for activity in all_activities:
         sport = activity.get("sport_type", activity.get("type", ""))
         activity_id = str(activity["id"])
+        start_date = activity.get("start_date_local", "")
 
         # Map Strava sport type to our internal key
         # TrailRun is a separate sport_type in the API but we store it with Run
         if sport in ("Run", "TrailRun"):
-            sport_key = "Run"
+            # Route to Jan-Jun or Jul-Dec file based on month
+            try:
+                month = int(start_date[5:7])
+            except Exception:
+                month = 0
+            sport_key = "Run_early" if month <= 6 else "Run_late"
         elif sport == "Ride":
             # Determine which bike file based on year
-            start_date = activity.get("start_date_local", "")
             try:
                 year = int(start_date[:4])
             except Exception:
                 year = 0
-            if year <= 2021:
-                sport_key = "Ride_early"
-            else:
-                sport_key = "Ride_late"
+            sport_key = "Ride_early" if year <= 2021 else "Ride_late"
         else:
             skipped_other_type += 1
             continue
 
         # Check year cutoff
-        start_date = activity.get("start_date_local", "")
         try:
             year = int(start_date[:4])
         except Exception:
@@ -338,7 +347,8 @@ def main():
     print(f"""
 Summary
 -------
-New runs added:        {new_counts['Run']}
+New runs (Jan-Jun):    {new_counts['Run_early']}
+New runs (Jul-Dec):    {new_counts['Run_late']}
 New rides (2015-2021): {new_counts['Ride_early']}
 New rides (2022-2025): {new_counts['Ride_late']}
 Duplicates:            {skipped_duplicate}
