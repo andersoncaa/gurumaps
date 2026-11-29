@@ -1,48 +1,24 @@
-name: Update Strava GeoJSON Overlays
-
+# Save in your repo as .github/workflows/update-snotel.yml
+name: Update SNOTEL GeoJSON
 on:
-  # Run every Sunday at 6:00 AM Mountain Time (13:00 UTC)
   schedule:
-    - cron: "0 13 * * 0"
-
-  # Allow manual trigger from GitHub Actions UI
-  workflow_dispatch:
-
+    - cron: "7 */3 * * *"    # every 3 hours (UTC)
+  workflow_dispatch: {}       # lets you run it manually from the Actions tab
+permissions:
+  contents: write
 jobs:
   update:
     runs-on: ubuntu-latest
-
-    permissions:
-      contents: write  # needed to commit updated GeoJSON files back
-
     steps:
-      - name: Checkout repo
-        uses: actions/checkout@v4
-
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
         with:
-          python-version: "3.11"
-
-      - name: Install dependencies
-        run: pip install requests
-
-      - name: Run Strava update script
-        env:
-          STRAVA_CLIENT_ID: ${{ secrets.STRAVA_CLIENT_ID }}
-          STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
-          STRAVA_REFRESH_TOKEN: ${{ secrets.STRAVA_REFRESH_TOKEN }}
-        run: python strava/strava_update.py
-
-      - name: Commit and push updated GeoJSON files
+          python-version: "3.12"
+      - name: Build GeoJSON
+        run: python3 snotel_geojson.py --states UT --out snotel.geojson
+      - name: Commit if changed
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add Run2026-Jan-Jun.geojson Run2026-Jul-Dec.geojson Bike2015-2021.geojson Bike2022-2025.geojson
-          # Only commit if there are changes
-          if git diff --staged --quiet; then
-            echo "No changes to commit."
-          else
-            git commit -m "Auto-update Strava GeoJSON overlays $(date -u +'%Y-%m-%d')"
-            git push
-          fi
+          git config user.name "snotel-bot"
+          git config user.email "snotel-bot@users.noreply.github.com"
+          git add snotel.geojson
+          git diff --cached --quiet || (git commit -m "Update SNOTEL data" && git push)
