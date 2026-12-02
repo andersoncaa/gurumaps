@@ -26,13 +26,13 @@ jobs:
           STRAVA_CLIENT_SECRET: ${{ secrets.STRAVA_CLIENT_SECRET }}
           STRAVA_REFRESH_TOKEN: ${{ secrets.STRAVA_REFRESH_TOKEN }}
         # If activities.csv is missing, --update just creates it
-        run: python strava/strava_export_csv.py --update --output activities.csv
+        run: python strava/strava_export_csv.py --update --output strava/activities.csv
 
       - name: Commit if changed
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add activities.csv
+          git add strava/activities.csv
           if git diff --staged --quiet; then
             echo "No changes to commit."
           else
